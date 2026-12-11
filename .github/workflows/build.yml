@@ -1,0 +1,60 @@
+name: Build mod
+
+# Đặt file này ở .github/workflows/build.yml
+# Upload file hope-odm-gear.zip lên thư mục gốc repo -> Action tự giải nén và build.
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+
+      - name: Unzip project
+        run: |
+          set -e
+          ZIP=$(ls -t *.zip | head -n1)
+          echo "Using $ZIP"
+          rm -rf proj && mkdir proj
+          unzip -q "$ZIP" -d proj
+          D=$(dirname "$(find proj -maxdepth 3 -name build.gradle | head -n1)")
+          echo "PROJ_DIR=$D" >> "$GITHUB_ENV"
+          ls "$D"
+
+      - name: Build
+        working-directory: ${{ env.PROJ_DIR }}
+        run: |
+          set -o pipefail
+          gradle build --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: hope-odm-gear-jar
+          path: |
+            ${{ env.PROJ_DIR }}/build/libs/*.jar
+            !${{ env.PROJ_DIR }}/build/libs/*-sources.jar
